@@ -516,7 +516,9 @@ export function createApp(env: Env): App {
       return respond(200, { ...stream, url: play.toString() });
     });
 
-), async (params, [rawId]) => {
+    // Inspect actual upstream bytes instead of trusting provider labels.
+    // A valid FLAC bitstream confirms format, not original-master provenance.
+    get(new RegExp("^" + prefix + "/diagnostics/([^/]+)$"), async (params, [rawId]) => {
       const quality = parseQuality(params.get("quality") ?? undefined);
       const atmos = params.get("atmos") ?? "auto";
       const { stream } = await resolveStream(rawId, quality, atmos);
@@ -553,6 +555,7 @@ export function createApp(env: Env): App {
         }, { "Cache-Control": "no-store" });
       }
     });
+
     // Audio relay: downloads the file in parallel Range chunks and streams
     // them in order (see relay.ts), because the upstream caps each
     // connection below the bitrate of hi-res FLAC. Only hosts listed in
