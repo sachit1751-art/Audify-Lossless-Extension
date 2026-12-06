@@ -18,7 +18,7 @@ Vercel is the simplest option for a phone. Sign in, tap **Deploy**, and wait for
 
 ## Add provider access
 
-After deployment, open your hosting dashboard and add the provider configuration as environment variables. Use the exact names below. Keep API keys in the host's secret/environment settings; never put them in the repository or Audify app.
+The initial Cloudflare setup only needs the built-in Monochrome provider; its default endpoint is `https://tracks.monochrome.st`. You do not need to enter URLs or API keys for the other providers to deploy. After deployment, you can optionally add their variables in your hosting dashboard when you have authorised, compatible adapter endpoints. Keep API keys in the host's secret/environment settings; never put them in the repository or Audify app.
 
 | Provider | Base URL variable | Optional API key variable |
 | --- | --- | --- |
