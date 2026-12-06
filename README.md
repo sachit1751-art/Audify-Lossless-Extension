@@ -1,110 +1,87 @@
-# Audify Lossless Extension
+﻿# Audify Lossless Extension
 
-Add this server to Audify as an addon. It searches the provider adapters you configure and returns playable stream links and audio metadata.
+**One server. Six provider slots. One URL to add to Audify.**
 
-**Important:** this repo is the addon server, not a music provider. It does not include provider accounts, catalogues, or upstream integrations. You must connect HTTPS adapters that you own or are authorised to use. The six provider names below are routing slots, not ready-made integrations.
+This is the self-hosted addon service for Audify. Deploy it once, add the provider services you are authorised to use, then connect its URL in Audify. You do not need to build or install another APK.
 
-## Quick start
+## Deploy in one tap
 
-You need Node.js 22.12 or newer.
+Choose one host:
 
-```bash
-git clone https://github.com/sachit1751-art/Audify-Lossless-Extension.git
-cd Audify-Lossless-Extension
-npm install
-```
+[![Deploy to Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fsachit1751-art%2FAudify-Lossless-Extension&project-name=audify-lossless-extension&repository-name=audify-lossless-extension)
 
-Add at least one provider adapter URL to your environment:
+[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2Fsachit1751-art%2FAudify-Lossless-Extension)
 
-```bash
-QOBUZ_UPSTREAM_BASE_URL=https://your-qobuz-adapter.example/api
-```
+Vercel is the simplest option for a phone. Sign in, tap **Deploy**, and wait for the deployment URL. Cloudflare may ask you to connect GitHub and authorise the repository.
 
-Start the server:
+**You do not need to clone this repo or run terminal commands.**
 
-```bash
-npm run dev
-```
+## Add provider access
 
-It listens on `http://localhost:8787` by default. Check it:
+After deployment, open your hosting dashboard and add the provider configuration as environment variables. Use the exact names below. Keep API keys in the host's secret/environment settings; never put them in the repository or Audify app.
 
-```bash
-curl http://localhost:8787/health
-curl http://localhost:8787/manifest.json
-curl "http://localhost:8787/search?q=Daft+Punk&quality=LOSSLESS"
-```
-
-## Connect it to Audify
-
-1. Deploy this server to a host that supports Node.js or Cloudflare Workers.
-2. Copy the server's public HTTPS URL.
-3. In Audify, open **Settings → Sources → Add an Addon**.
-4. Enter a name and paste the URL. Do not add `/search` or `/stream`.
-5. Save, then search for a track supported by your configured adapter.
-
-## Provider slots
-
-| Route | Slot | Environment variable |
+| Provider | Base URL variable | Optional API key variable |
 | --- | --- | --- |
-| `/a` | Qobuz-DL | `QOBUZ_UPSTREAM_BASE_URL` |
-| `/b` | LastBabe | `LASTBABE_BASE_URL` |
-| `/c` | Monochrome | `MONOCHROME_BASE_URL` |
-| `/d` | Deezer | `DEEZER_BASE_URL` |
-| `/e` | Eljohnzc | `ELJOHNZC_BASE_URL` |
-| `/f` | Instable | `INSTABLE_BASE_URL` |
-| `/g` | Your custom adapter | `PROVIDER_BASE_URL` |
+| Qobuz-DL | `QOBUZ_UPSTREAM_BASE_URL` | `QOBUZDL_API_KEY` |
+| LastBabe | `LASTBABE_BASE_URL` | `LASTBABE_API_KEY` |
+| Monochrome | `MONOCHROME_BASE_URL` | `MONOCHROME_API_KEY` |
+| Deezer | `DEEZER_BASE_URL` | `DEEZER_API_KEY` |
+| Eljohnzc | `ELJOHNZC_BASE_URL` | `ELJOHNZC_API_KEY` |
+| Instable | `INSTABLE_BASE_URL` | `INSTABLE_API_KEY` |
+| Custom | `PROVIDER_BASE_URL` | `CUSTOM_API_KEY` |
 
-Use the root URL for multi mode. It searches every configured adapter concurrently. Use a route such as `/d` to search only that provider. A slot is active only when its HTTPS base URL is configured.
+A base URL must be an HTTPS endpoint for an adapter you control or are authorised to use. Each adapter must implement the search and stream API described below. A provider slot is **not** an active integration until its endpoint is configured and successfully tested. After changing environment variables, redeploy/restart the service so the changes take effect.
+
+## Connect to Audify
+
+1. Copy the deployed site's base URL. Do not add `/search` or `/stream`.
+2. Open **Audify → Settings → Sources → Add an Addon**.
+3. Enter a name such as `Audify Lossless` and paste the URL.
+4. Save and enable the addon.
+
+That's it. The root URL searches all configured providers together. Provider routes are available at `/a` through `/f` if you want to test one provider separately.
+
+## Check whether it works
+
+Open these links using your deployed domain:
+
+- `/health` — shows which provider slots have URLs configured.
+- `/manifest.json` — checks the Audify addon manifest.
+- `/search?q=test&quality=LOSSLESS` — tests provider search.
+
+`configured: true` only means a URL is present. It does **not** prove that credentials work or that playback is available. Test a real search and stream in Audify before treating a provider as ready.
 
 ## Adapter API
 
-Every adapter must implement these two endpoints:
+Every upstream adapter must support:
 
 `GET /search?q=TRACK&quality=LOSSLESS`
 
-Return a JSON object containing a `tracks` array. Each track needs `id`, `title`, and `artist`. Optional fields: `album`, `duration` (seconds), `artworkURL`, `format`, and `audioQuality`.
+Return `{ "tracks": [{ "id": "...", "title": "...", "artist": "..." }] }`. Optional track fields: `album`, `duration`, `artworkURL`, `format`, `audioQuality`.
 
 `GET /stream/TRACK_ID?quality=LOSSLESS`
 
-Return a JSON object containing `url`, an HTTPS audio URL. Optional verified metadata: `format`, `quality`, `codec`, `container`, `sampleRate`, `bitDepth`, `bitrate`, and `mimeType`. Set `encrypted` to `false` for unencrypted streams.
+Return `{ "url": "https://...", "encrypted": false }`. Optional metadata: `format`, `quality`, `codec`, `container`, `sampleRate`, `bitDepth`, `bitrate`, `mimeType`.
 
-The server passes `LOSSLESS`, `HIGH`, or `LOW` to the adapter. It does not invent audio quality: only return metadata the adapter can verify. Stream URLs must be reachable by the user's device; private/local URLs and encrypted streams are rejected.
+The service rejects non-HTTPS audio URLs, private/local hosts, and encrypted streams. It does not store audio or proxy audio bytes.
 
-## Configuration
+## Local development (optional)
 
-Copy `.env.example` and set the URL for each adapter you actually use. Optional bearer-token variables are `QOBUZDL_API_KEY`, `LASTBABE_API_KEY`, `MONOCHROME_API_KEY`, `DEEZER_API_KEY`, `ELJOHNZC_API_KEY`, `INSTABLE_API_KEY`, and `CUSTOM_API_KEY`. Keep tokens on the server. Never put them in the Audify app.
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `PORT` | `8787` | Node server port |
-| `UPSTREAM_TIMEOUT_MS` | `10000` | Adapter request timeout |
-| `ALLOWED_AUDIO_HOSTS` | empty | Optional comma-separated audio host allowlist |
-
-## Cloudflare Workers
+Only for developers. Requires Node.js 22.12+.
 
 ```bash
 npm install
-npx wrangler login
-npx wrangler secret put QOBUZDL_API_KEY
-npx wrangler deploy
-```
-
-Set adapter URLs as Worker variables and API keys as Worker secrets in the Cloudflare dashboard. Add only the providers you have configured. For local Worker testing, run `npm run dev:cf` and put secrets in `.dev.vars`.
-
-## Test
-
-```bash
+npm run dev
 npm run check
 ```
 
-## What this server does not do
+For Cloudflare local testing, use `npm run dev:cf`. Put local secrets in `.dev.vars`; do not commit that file.
 
-- It does not provide music catalogues or upstream provider credentials.
-- It does not bypass DRM, decrypt protected streams, or download/store audio.
-- It does not proxy audio bytes; the player connects to the returned audio URL.
-- It cannot guarantee that an upstream adapter or signed URL will remain available.
+## Important
 
-Use only services and content you are authorised to access. This is an independent project and is not affiliated with the providers listed above.
+The six provider names are integration slots, not bundled credentials or guaranteed working upstreams. Some upstreams may require approval, a paid account, or their own authorised adapter. This project does not bypass DRM, decrypt protected streams, or provide access to content you are not authorised to use. Provider availability and terms are controlled by each upstream service.
+
+This is an independent community project and is not affiliated with Qobuz, Deezer, or the other named services.
 
 ## License
 
