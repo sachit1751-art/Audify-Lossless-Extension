@@ -38,7 +38,7 @@ const PROVIDERS = [
 ];
 
 function configuredProvider(env, definition) {
-  const raw = String(env[definition.variable] || "").trim();
+  const raw = String(env[definition.variable] || (definition.id === "monochrome" ? "https://tracks.monochrome.st" : "")).trim();
   if (!raw) return null;
   try {
     const url = new URL(raw);
@@ -160,6 +160,48 @@ function routeProvider(pathname, providers) {
 }
 
 async function searchProvider(provider, query, quality, env) {
+  if (provider.id === "monochrome") {
+    const baseUrl = provider.url.toString().replace(/\/+$/, "");
+    const upstream = new URL(`${baseUrl}/search/tracks`);
+    upstream.searchParams.set("q", query);
+    upstream.searchParams.set("limit", "30");
+    const response = await fetch(upstream, {
+      headers: { accept: "application/json" },
+      redirect: "error",
+      signal: AbortSignal.timeout(Math.min(Math.max(Number(env.UPSTREAM_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS, 1000), 20_000)),
+    });
+    if (!response.ok) throw new Error(`Monochrome returned HTTP ${response.status}`);
+    const result = await readJsonLimited(response);
+    return (Array.isArray(result?.tracks) ? result.tracks : [])
+      .map(track => {
+        const id = String(track?.trackId ?? track?.id ?? "").trim();
+        const title = String(track?.title ?? "").trim();
+        const artist = Array.isArray(track?.artistNames)
+          ? track.artistNames.join(", ")
+          : Array.isArray(track?.artists)
+            ? track.artists.map(item => item?.name || item?.displayName).filter(Boolean).join(", ")
+            : String(track?.artist ?? "").trim();
+        if (!id || id.length > 512 || !title || !artist || track?.playable === false) return null;
+        const rawDuration = Number(track.duration);
+        const duration = Number.isFinite(rawDuration) && rawDuration > 0
+          ? (rawDuration > 1000 ? Math.round(rawDuration / 1000) : Math.round(rawDuration))
+          : undefined;
+        const artwork = track.artwork || track.cover || "";
+        return {
+          id: `monochrome:${id}`,
+          title: title.slice(0, 300),
+          artist: artist.slice(0, 300),
+          album: String(track.albumTitle || track.releaseTitle || track.release?.title || "").slice(0, 300),
+          ...(duration ? { duration } : {}),
+          ...(typeof artwork === "string" && artwork.startsWith("https://") ? { artworkURL: artwork } : {}),
+          format: "FLAC",
+          audioQuality: "LOSSLESS",
+          source: "monochrome",
+        };
+      })
+      .filter(Boolean)
+      .slice(0, 30);
+  }
   const upstream = new URL(`${provider.url.toString()}/search`);
   upstream.searchParams.set("q", query);
   upstream.searchParams.set("quality", quality);
@@ -172,13 +214,16 @@ async function searchProvider(provider, query, quality, env) {
 async function checkProvider(provider, env) {
   const started = Date.now();
   try {
-    const endpoint = new URL(`${provider.url.toString()}/health`);
+    const endpoint = provider.id === "monochrome"
+      ? new URL(`${provider.url.toString()}/search/tracks?q=audify-health-check&limit=1`)
+      : new URL(`${provider.url.toString()}/health`);
     const timeout = Math.min(Math.max(Number(env.UPSTREAM_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS, 1000), 20_000);
     const headers = { accept: "application/json" };
     const token = env[`${provider.id.toUpperCase()}_API_KEY`] || env.PROVIDER_API_KEY;
     if (token) headers.authorization = `Bearer ${token}`;
     const response = await fetch(endpoint, { headers, redirect: "error", signal: AbortSignal.timeout(timeout) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (provider.id === "monochrome") await readJsonLimited(response);
     return { id: provider.id, status: "healthy", latencyMs: Date.now() - started };
   } catch (cause) {
     const message = cause?.name === "TimeoutError" || cause?.name === "AbortError"
@@ -271,10 +316,26 @@ export async function handleRequest(request, env = {}) {
       const rawId = separator > 0 ? id.slice(separator + 1) : id;
       const provider = providers.find(item => item.id === providerId);
       if (!provider || (routed.provider && routed.provider.id !== provider.id)) return error("Unknown or mismatched provider track id", 404);
-      const upstream = new URL(`${provider.url.toString()}/stream/${encodeURIComponent(rawId)}`);
-      upstream.searchParams.set("quality", normaliseQuality(url.searchParams.get("quality")));
-      const result = await providerJson(upstream, env, provider.id);
-      const stream = mapStream(result, env);
+      let stream;
+      if (provider.id === "monochrome") {
+        if (!/^\d{1,32}$/.test(rawId)) return error("Invalid Monochrome track id", 400);
+        const baseUrl = provider.url.toString().replace(/\/+$/, "");
+        const audioUrl = safeAudioUrl(`${baseUrl}/track/${encodeURIComponent(rawId)}`, env);
+        stream = audioUrl ? {
+          url: audioUrl,
+          format: "FLAC",
+          quality: "LOSSLESS",
+          codec: "flac",
+          container: "flac",
+          mimeType: "audio/flac",
+          encrypted: false,
+        } : null;
+      } else {
+        const upstream = new URL(`${provider.url.toString()}/stream/${encodeURIComponent(rawId)}`);
+        upstream.searchParams.set("quality", normaliseQuality(url.searchParams.get("quality")));
+        const result = await providerJson(upstream, env, provider.id);
+        stream = mapStream(result, env);
+      }
       if (!stream) return error("Provider did not return a safe, unencrypted HTTPS audio stream", 404);
       return json(stream);
     }

@@ -24,13 +24,13 @@ After deployment, open your hosting dashboard and add the provider configuration
 | --- | --- | --- |
 | Qobuz-DL | `QOBUZ_UPSTREAM_BASE_URL` | `QOBUZDL_API_KEY` |
 | LastBabe | `LASTBABE_BASE_URL` | `LASTBABE_API_KEY` |
-| Monochrome | `MONOCHROME_BASE_URL` | `MONOCHROME_API_KEY` |
+| Monochrome | `MONOCHROME_BASE_URL` (defaults to `https://tracks.monochrome.st`) | — |
 | Deezer | `DEEZER_BASE_URL` | `DEEZER_API_KEY` |
 | Eljohnzc | `ELJOHNZC_BASE_URL` | `ELJOHNZC_API_KEY` |
 | Instable | `INSTABLE_BASE_URL` | `INSTABLE_API_KEY` |
 | Custom | `PROVIDER_BASE_URL` | `CUSTOM_API_KEY` |
 
-A base URL must be an HTTPS endpoint for an adapter you control or are authorised to use. Each adapter must implement the search and stream API described below. A provider slot is **not** an active integration until its endpoint is configured and successfully tested. After changing environment variables, redeploy/restart the service so the changes take effect.
+A base URL must be an HTTPS endpoint for an adapter you control or are authorised to use. Monochrome is preconfigured and does not require a custom adapter URL. Other provider slots require an endpoint implementing the search and stream API described below. After changing environment variables, redeploy/restart the service so the changes take effect.
 
 ## Connect to Audify
 
@@ -82,7 +82,9 @@ For Cloudflare local testing, use `npm run dev:cf`. Put local secrets in `.dev.v
 
 ## Important
 
-The six provider names are independent integration slots, not bundled credentials or guaranteed working upstreams. This repository currently implements the common Audify adapter contract; it does not contain verified native API schemas or authorised credentials for Qobuz-DL, LastBabe, Monochrome, Deezer, Eljohnzc, or Instable. A provider-specific adapter must translate that provider's currently documented and authorised API into the common contract above. Do not point a slot at an undocumented or access-control-circumvention endpoint. Some upstreams may require approval, a paid account, or their own authorised adapter. This project does not bypass DRM, decrypt protected streams, or provide access to content you are not authorised to use.
+Monochrome has a native adapter. It uses Monochrome's track search endpoint (`GET /search/tracks?q=...&limit=...`) and direct FLAC playback endpoint (`GET /track/:id`). The default upstream is `https://tracks.monochrome.st`; set `MONOCHROME_BASE_URL` only if Monochrome supplies a different authorised compatible endpoint. Search results are labelled FLAC/LOSSLESS according to Monochrome's own client implementation. The extension returns the direct stream URL and does not proxy or store audio bytes. The documented track API flow does not use Monochrome account sign-in, so this integration does not collect passwords or session cookies.
+
+Qobuz-DL, LastBabe, Deezer, Eljohnzc, Instable, and Custom remain independent adapter slots. Each requires a compatible endpoint you control or are authorised to use. Do not point a slot at an undocumented or access-control-circumvention endpoint. Some upstreams may require approval, a paid account, or their own authorised adapter. This project does not bypass DRM, decrypt protected streams, or provide access to content you are not authorised to use.
 
 This is an independent community project and is not affiliated with Qobuz, Deezer, or the other named services.
 

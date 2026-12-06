@@ -15,9 +15,11 @@ test("publishes an Audify-compatible playback-only manifest", async () => {
   assert.equal(manifest.settings[0].default, "LOSSLESS");
 });
 
-test("reports missing provider configuration", async () => {
-  const response = await handleRequest(request("/search?q=test"), {});
-  assert.equal(response.status, 503);
+test("uses the native Monochrome integration as the default provider", async () => {
+  const response = await handleRequest(request("/health"), {});
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.providers.find(provider => provider.id === "monochrome").configured, true);
 });
 
 test("health lists every provider slot and its configuration state", async () => {
@@ -41,9 +43,47 @@ test("active health checks report upstream failures without hiding configured st
   assert.equal(response.status, 200);
   assert.equal(body.checked, true);
   assert.equal(body.healthy, 0);
-  assert.equal(body.unhealthy, 1);
-  assert.equal(body.checks[0].id, "custom");
-  assert.equal(body.checks[0].status, "unhealthy");
+  assert.equal(body.unhealthy, 2);
+  assert.deepEqual(new Set(body.checks.map(item => item.id)), new Set(["monochrome", "custom"]));
+  assert.ok(body.checks.every(item => item.status === "unhealthy"));
+});
+
+test("uses the official Monochrome track search API and labels its results FLAC", async t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let requestedUrl;
+  globalThis.fetch = async url => {
+    requestedUrl = new URL(url);
+    return new Response(JSON.stringify({ tracks: [{
+      id: "158277974031556608", title: "Blue", artistNames: ["Artist"], albumTitle: "Album",
+      duration: 210, artwork: "https://covers.example/blue.jpg",
+    }] }), { headers: { "content-type": "application/json" } });
+  };
+  const response = await handleRequest(request("/c/search?q=Blue&quality=LOSSLESS"), {});
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(requestedUrl.hostname, "tracks.monochrome.st");
+  assert.equal(requestedUrl.pathname, "/search/tracks");
+  assert.equal(body.tracks[0].id, "monochrome:158277974031556608");
+  assert.equal(body.tracks[0].format, "FLAC");
+  assert.equal(body.tracks[0].audioQuality, "LOSSLESS");
+  assert.equal(body.tracks[0].artist, "Artist");
+});
+
+test("returns Monochrome's direct FLAC stream URL without proxying audio bytes", async () => {
+  const response = await handleRequest(request("/stream/monochrome%3A158277974031556608?quality=LOSSLESS"), {});
+  const stream = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(stream.url, "https://tracks.monochrome.st/track/158277974031556608");
+  assert.equal(stream.format, "FLAC");
+  assert.equal(stream.quality, "LOSSLESS");
+  assert.equal(stream.mimeType, "audio/flac");
+  assert.equal(stream.encrypted, false);
+});
+
+test("rejects malformed Monochrome track ids", async () => {
+  const response = await handleRequest(request("/stream/monochrome%3Ahttps%3A%2F%2Fevil.example%2Fa.flac"), {});
+  assert.equal(response.status, 400);
 });
 
 test("supports provider-specific manifests and multi-provider search", async t => {
@@ -61,8 +101,8 @@ test("supports provider-specific manifests and multi-provider search", async t =
   const response = await handleRequest(request("/search?q=Song"), multiEnv);
   const body = await response.json();
   assert.equal(response.status, 200);
-  assert.equal(body.tracks.length, 2);
-  assert.deepEqual(new Set(body.tracks.map(track => track.source)), new Set(["qobuzdl", "deezer"]));
+  assert.equal(body.tracks.length, 3);
+  assert.deepEqual(new Set(body.tracks.map(track => track.source)), new Set(["qobuzdl", "deezer", "monochrome"]));
 });
 
 test("returns a clear error when every configured adapter fails", async t => {
@@ -85,10 +125,11 @@ test("normalises provider search results into Audify track fields", async t => {
   const response = await handleRequest(request("/search?q=Blue&quality=LOSSLESS"), env);
   const body = await response.json();
   assert.equal(response.status, 200);
-  assert.equal(body.tracks[0].id, "custom:track-1");
-  assert.equal(body.tracks[0].format, "FLAC");
-  assert.equal(body.tracks[0].duration, 210);
-  assert.equal(body.providers[0].status, "healthy");
+  const customTrack = body.tracks.find(track => track.source === "custom");
+  assert.equal(customTrack.id, "custom:track-1");
+  assert.equal(customTrack.format, "FLAC");
+  assert.equal(customTrack.duration, 210);
+  assert.equal(body.providers.find(provider => provider.id === "custom").status, "healthy");
 });
 
 test("rejects unknown stream format and quality metadata", async t => {
