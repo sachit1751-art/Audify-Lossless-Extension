@@ -1,4 +1,5 @@
 const QUALITY_VALUES = new Set(["LOSSLESS", "HIGH", "LOW"]);
+const AUDIO_FORMATS = new Set(["FLAC", "ALAC", "WAV", "AIFF", "MP3", "AAC", "OPUS", "OGG", "M4A"]);
 const MAX_JSON_BYTES = 1_000_000;
 const DEFAULT_TIMEOUT_MS = 10_000;
 
@@ -102,8 +103,10 @@ function mapTrack(track) {
   const artist = String(track.artist ?? "").trim();
   if (!id || id.length > 512 || !title || !artist) return null;
   const duration = Number(track.duration);
-  const format = String(track.format || track.codec || "").trim().toUpperCase();
-  const quality = String(track.audioQuality || track.quality || "").trim();
+  const rawFormat = String(track.format || track.codec || "").trim().toUpperCase();
+  const format = AUDIO_FORMATS.has(rawFormat) ? rawFormat : "";
+  const rawQuality = String(track.audioQuality || track.quality || "").trim().toUpperCase();
+  const quality = QUALITY_VALUES.has(rawQuality) ? rawQuality : "";
   return {
     id,
     title: title.slice(0, 300),
@@ -121,10 +124,14 @@ function mapStream(stream, env) {
   if (stream.encrypted === true || (typeof stream.encrypted === "string" && !["", "false", "none"].includes(stream.encrypted.toLowerCase()))) return null;
   const url = safeAudioUrl(stream.url, env);
   if (!url) return null;
-  const format = String(stream.format || stream.codec || "FLAC").trim().toUpperCase();
+  const rawFormat = String(stream.format || stream.codec || "FLAC").trim().toUpperCase();
+  const format = AUDIO_FORMATS.has(rawFormat) ? rawFormat : "";
+  if (!format) return null;
   const codec = String(stream.codec || format).trim().toLowerCase();
   const container = String(stream.container || format).trim().toLowerCase();
-  const quality = String(stream.quality || stream.audioQuality || "LOSSLESS").trim();
+  const rawQuality = String(stream.quality || stream.audioQuality || "LOSSLESS").trim().toUpperCase();
+  const quality = QUALITY_VALUES.has(rawQuality) ? rawQuality : "";
+  if (!quality) return null;
   const sampleRate = Number(stream.sampleRate);
   const bitDepth = Number(stream.bitDepth);
   const bitrate = Number(stream.bitrate);
@@ -162,6 +169,25 @@ async function searchProvider(provider, query, quality, env) {
     .map(track => ({ ...track, id: `${provider.id}:${track.id}`, source: provider.id }));
 }
 
+async function checkProvider(provider, env) {
+  const started = Date.now();
+  try {
+    const endpoint = new URL(`${provider.url.toString()}/health`);
+    const timeout = Math.min(Math.max(Number(env.UPSTREAM_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS, 1000), 20_000);
+    const headers = { accept: "application/json" };
+    const token = env[`${provider.id.toUpperCase()}_API_KEY`] || env.PROVIDER_API_KEY;
+    if (token) headers.authorization = `Bearer ${token}`;
+    const response = await fetch(endpoint, { headers, redirect: "error", signal: AbortSignal.timeout(timeout) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return { id: provider.id, status: "healthy", latencyMs: Date.now() - started };
+  } catch (cause) {
+    const message = cause?.name === "TimeoutError" || cause?.name === "AbortError"
+      ? "Health check timed out"
+      : (cause?.message || "Health check failed").slice(0, 120);
+    return { id: provider.id, status: "unhealthy", latencyMs: Date.now() - started, error: message };
+  }
+}
+
 export async function handleRequest(request, env = {}) {
   const url = new URL(request.url);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
@@ -169,10 +195,17 @@ export async function handleRequest(request, env = {}) {
 
   if (url.pathname === "/health") {
     const providers = providerList(env);
+    const checks = url.searchParams.get("check") === "1"
+      ? await Promise.all(providers.map(provider => checkProvider(provider, env)))
+      : [];
     return json({
       ok: true,
       service: "audify-lossless-extension",
       configured: providers.length > 0,
+      checked: checks.length > 0,
+      healthy: checks.filter(item => item.status === "healthy").length,
+      unhealthy: checks.filter(item => item.status === "unhealthy").length,
+      checks,
       providers: PROVIDERS.map(definition => ({
         id: definition.id,
         name: definition.label,
@@ -219,10 +252,13 @@ export async function handleRequest(request, env = {}) {
       const targets = routed.provider ? [routed.provider] : providers;
       const results = await Promise.allSettled(targets.map(provider => searchProvider(provider, query, quality, env)));
       const tracks = results.flatMap(result => result.status === "fulfilled" ? result.value : []).slice(0, 60);
+      const providerResults = results.map((result, index) => result.status === "fulfilled"
+        ? { id: targets[index].id, status: "healthy", count: result.value.length }
+        : { id: targets[index].id, status: "unhealthy", error: (result.reason?.message || "Search failed").slice(0, 120) });
       if (results.every(result => result.status === "rejected")) {
-        return error("All configured providers failed. Check their URLs, credentials, and adapter API.", 502);
+        return json({ error: "All configured providers failed. Check their URLs, credentials, and adapter API.", providers: providerResults }, 502);
       }
-      return json({ tracks });
+      return json({ tracks, providers: providerResults });
     }
 
     const streamMatch = pathname.match(/^\/stream\/([^/]+)$/);

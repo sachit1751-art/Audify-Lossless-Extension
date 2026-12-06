@@ -46,10 +46,11 @@ That's it. The root URL searches all configured providers together. Provider rou
 Open these links using your deployed domain:
 
 - `/health` — shows which provider slots have URLs configured.
+- `/health?check=1` — actively calls each configured adapter's `GET /health` endpoint and reports healthy/unhealthy status and latency.
 - `/manifest.json` — checks the Audify addon manifest.
 - `/search?q=test&quality=LOSSLESS` — tests provider search.
 
-`configured: true` only means a URL is present. It does **not** prove that credentials work or that playback is available. Test a real search and stream in Audify before treating a provider as ready.
+`configured: true` only means a URL is present. Use `/health?check=1` to verify upstream reachability, then run a real search and stream in Audify. Search responses also include per-provider success/failure details so a failing provider does not hide successful results from the others.
 
 ## Adapter API
 
@@ -57,11 +58,13 @@ Every upstream adapter must support:
 
 `GET /search?q=TRACK&quality=LOSSLESS`
 
-Return `{ "tracks": [{ "id": "...", "title": "...", "artist": "..." }] }`. Optional track fields: `album`, `duration`, `artworkURL`, `format`, `audioQuality`.
+Return `{ "tracks": [{ "id": "...", "title": "...", "artist": "..." }] }`. Optional track fields: `album`, `duration`, `artworkURL`, `format`, `audioQuality`. Supported formats are FLAC, ALAC, WAV, AIFF, MP3, AAC, OPUS, OGG, and M4A. Supported quality labels are LOSSLESS, HIGH, and LOW.
 
 `GET /stream/TRACK_ID?quality=LOSSLESS`
 
-Return `{ "url": "https://...", "encrypted": false }`. Optional metadata: `format`, `quality`, `codec`, `container`, `sampleRate`, `bitDepth`, `bitrate`, `mimeType`.
+Return `{ "url": "https://...", "encrypted": false }`. Optional metadata: `format`, `quality`, `codec`, `container`, `sampleRate`, `bitDepth`, `bitrate`, `mimeType`. Stream format and quality values are validated; encrypted, non-HTTPS, and local/private URLs are rejected.
+
+`GET /health` should return a successful HTTP status when the adapter is ready. The extension uses this endpoint for active health checks. Provider-specific bearer tokens are sent only from the server using the matching `*_API_KEY` environment variable.
 
 The service rejects non-HTTPS audio URLs, private/local hosts, and encrypted streams. It does not store audio or proxy audio bytes.
 
@@ -79,7 +82,7 @@ For Cloudflare local testing, use `npm run dev:cf`. Put local secrets in `.dev.v
 
 ## Important
 
-The six provider names are integration slots, not bundled credentials or guaranteed working upstreams. Some upstreams may require approval, a paid account, or their own authorised adapter. This project does not bypass DRM, decrypt protected streams, or provide access to content you are not authorised to use. Provider availability and terms are controlled by each upstream service.
+The six provider names are independent integration slots, not bundled credentials or guaranteed working upstreams. This repository currently implements the common Audify adapter contract; it does not contain verified native API schemas or authorised credentials for Qobuz-DL, LastBabe, Monochrome, Deezer, Eljohnzc, or Instable. A provider-specific adapter must translate that provider's currently documented and authorised API into the common contract above. Do not point a slot at an undocumented or access-control-circumvention endpoint. Some upstreams may require approval, a paid account, or their own authorised adapter. This project does not bypass DRM, decrypt protected streams, or provide access to content you are not authorised to use.
 
 This is an independent community project and is not affiliated with Qobuz, Deezer, or the other named services.
 

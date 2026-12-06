@@ -32,6 +32,20 @@ test("health lists every provider slot and its configuration state", async () =>
   assert.equal(body.providers.find(provider => provider.id === "qobuzdl").configured, false);
 });
 
+test("active health checks report upstream failures without hiding configured state", async t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async () => new Response("unavailable", { status: 503 });
+  const response = await handleRequest(request("/health?check=1"), env);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.checked, true);
+  assert.equal(body.healthy, 0);
+  assert.equal(body.unhealthy, 1);
+  assert.equal(body.checks[0].id, "custom");
+  assert.equal(body.checks[0].status, "unhealthy");
+});
+
 test("supports provider-specific manifests and multi-provider search", async t => {
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });
@@ -74,6 +88,17 @@ test("normalises provider search results into Audify track fields", async t => {
   assert.equal(body.tracks[0].id, "custom:track-1");
   assert.equal(body.tracks[0].format, "FLAC");
   assert.equal(body.tracks[0].duration, 210);
+  assert.equal(body.providers[0].status, "healthy");
+});
+
+test("rejects unknown stream format and quality metadata", async t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    url: "https://media.example/audio.bin", format: "UNKNOWN", quality: "ULTRA", encrypted: false,
+  }));
+  const response = await handleRequest(request("/stream/custom%3Atrack-1"), env);
+  assert.equal(response.status, 404);
 });
 
 test("returns lossless stream metadata and rejects encrypted or unsafe URLs", async t => {
