@@ -26,8 +26,18 @@ function error(message, status = 502) {
   return json({ error: message }, status);
 }
 
-function configuredProvider(env) {
-  const raw = String(env.PROVIDER_BASE_URL || "").trim();
+const PROVIDERS = [
+  { id: "qobuzdl", prefix: "/a", variable: "QOBUZ_UPSTREAM_BASE_URL", label: "Qobuz-DL" },
+  { id: "lastbabe", prefix: "/b", variable: "LASTBABE_BASE_URL", label: "LastBabe" },
+  { id: "monochrome", prefix: "/c", variable: "MONOCHROME_BASE_URL", label: "Monochrome" },
+  { id: "deezer", prefix: "/d", variable: "DEEZER_BASE_URL", label: "Deezer" },
+  { id: "eljohnzc", prefix: "/e", variable: "ELJOHNZC_BASE_URL", label: "Eljohnzc" },
+  { id: "instable", prefix: "/f", variable: "INSTABLE_BASE_URL", label: "Instable" },
+  { id: "custom", prefix: "/g", variable: "PROVIDER_BASE_URL", label: "Custom provider" },
+];
+
+function configuredProvider(env, definition) {
+  const raw = String(env[definition.variable] || "").trim();
   if (!raw) return null;
   try {
     const url = new URL(raw);
@@ -70,10 +80,11 @@ async function readJsonLimited(response) {
   try { return JSON.parse(text); } catch { throw new Error("Provider returned invalid JSON"); }
 }
 
-async function providerJson(url, env) {
+async function providerJson(url, env, providerId) {
   const timeout = Math.min(Math.max(Number(env.UPSTREAM_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS, 1000), 20_000);
   const headers = { accept: "application/json" };
-  if (env.PROVIDER_API_KEY) headers.authorization = `Bearer ${env.PROVIDER_API_KEY}`;
+  const token = env[`${providerId.toUpperCase()}_API_KEY`] || env.PROVIDER_API_KEY;
+  if (token) headers.authorization = `Bearer ${token}`;
   const response = await fetch(url, {
     method: "GET",
     headers,
@@ -131,16 +142,38 @@ function mapStream(stream, env) {
   };
 }
 
+function providerList(env) {
+  return PROVIDERS.map(definition => ({ ...definition, url: configuredProvider(env, definition) })).filter(item => item.url);
+}
+
+function routeProvider(pathname, providers) {
+  const route = PROVIDERS.find(item => item.prefix !== "/g" && pathname.startsWith(`${item.prefix}/`));
+  if (!route) return { provider: null, routeId: null, path: pathname };
+  return { provider: providers.find(item => item.id === route.id) || null, routeId: route.id, path: pathname.slice(route.prefix.length) || "/" };
+}
+
+async function searchProvider(provider, query, quality, env) {
+  const upstream = new URL(`${provider.url.toString()}/search`);
+  upstream.searchParams.set("q", query);
+  upstream.searchParams.set("quality", quality);
+  const result = await providerJson(upstream, env, provider.id);
+  return (Array.isArray(result?.tracks) ? result.tracks : [])
+    .map(mapTrack).filter(Boolean).slice(0, 30)
+    .map(track => ({ ...track, id: `${provider.id}:${track.id}`, source: provider.id }));
+}
+
 export async function handleRequest(request, env = {}) {
   const url = new URL(request.url);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   if (request.method !== "GET") return error("Method not allowed", 405);
 
   if (url.pathname === "/health") {
-    return json({ ok: true, service: "audify-lossless-extension", configured: Boolean(configuredProvider(env)) });
+    const providers = providerList(env);
+    return json({ ok: true, service: "audify-lossless-extension", configured: providers.length > 0, providers: providers.map(p => p.id) });
   }
 
-  if (url.pathname === "/manifest.json") {
+  const manifestRoute = routeProvider(url.pathname, []);
+  if (manifestRoute.path === "/manifest.json") {
     return json({
       id: "audify-lossless",
       name: "Audify Lossless",
@@ -161,30 +194,37 @@ export async function handleRequest(request, env = {}) {
     });
   }
 
-  const provider = configuredProvider(env);
-  if (!provider) return error("Provider is not configured. Set PROVIDER_BASE_URL to an HTTPS provider adapter you control.", 503);
+  const providers = providerList(env);
+  if (!providers.length) return error("No providers are configured. Set one or more provider HTTPS base URLs that you control or are authorised to use.", 503);
+  const routed = routeProvider(url.pathname, providers);
+  const pathname = routed.path;
+  if (routed.routeId && !routed.provider) return error("This provider route is not configured", 503);
 
   try {
-    if (url.pathname === "/search") {
+    if (pathname === "/search") {
       const query = (url.searchParams.get("q") || "").trim();
       if (!query) return json({ tracks: [] });
       if (query.length > 200) return error("Search query is too long", 400);
-      const upstream = new URL(`${provider.toString()}/search`);
-      upstream.searchParams.set("q", query);
-      upstream.searchParams.set("quality", normaliseQuality(url.searchParams.get("quality")));
-      const result = await providerJson(upstream, env);
-      const tracks = Array.isArray(result?.tracks) ? result.tracks.map(mapTrack).filter(Boolean).slice(0, 30) : [];
+      const quality = normaliseQuality(url.searchParams.get("quality"));
+      const targets = routed.provider ? [routed.provider] : providers;
+      const results = await Promise.allSettled(targets.map(provider => searchProvider(provider, query, quality, env)));
+      const tracks = results.flatMap(result => result.status === "fulfilled" ? result.value : []).slice(0, 60);
       return json({ tracks });
     }
 
-    const streamMatch = url.pathname.match(/^\/stream\/([^/]+)$/);
+    const streamMatch = pathname.match(/^\/stream\/([^/]+)$/);
     if (streamMatch) {
       let id;
       try { id = decodeURIComponent(streamMatch[1]); } catch { return error("Invalid track id", 400); }
       if (!id || id.length > 512) return error("Invalid track id", 400);
-      const upstream = new URL(`${provider.toString()}/stream/${encodeURIComponent(id)}`);
+      const separator = id.indexOf(":");
+      const providerId = separator > 0 ? id.slice(0, separator) : (routed.provider?.id || "");
+      const rawId = separator > 0 ? id.slice(separator + 1) : id;
+      const provider = providers.find(item => item.id === providerId);
+      if (!provider || (routed.provider && routed.provider.id !== provider.id)) return error("Unknown or mismatched provider track id", 404);
+      const upstream = new URL(`${provider.url.toString()}/stream/${encodeURIComponent(rawId)}`);
       upstream.searchParams.set("quality", normaliseQuality(url.searchParams.get("quality")));
-      const result = await providerJson(upstream, env);
+      const result = await providerJson(upstream, env, provider.id);
       const stream = mapStream(result, env);
       if (!stream) return error("Provider did not return a safe, unencrypted HTTPS audio stream", 404);
       return json(stream);
