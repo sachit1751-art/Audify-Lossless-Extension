@@ -3,7 +3,7 @@
 // API. It runs unchanged on Cloudflare Workers, Node.js, Vercel and Zoho.
 import { loadConfig, type Env } from "./config.js";
 import { homePage } from "./home.js";
-import { inspectFlacStream } from "./diagnostics.js";
+import { parseFlacStreamInfo } from "./diagnostics.js";
 import { TtlCache } from "./cache.js";
 import { AppError, badRequest, notFound } from "./errors.js";
 import {
@@ -259,7 +259,7 @@ export function createApp(env: Env): App {
     // Inspect actual upstream bytes instead of trusting provider labels.
     // A valid FLAC bitstream confirms format, not original-master provenance.
     const diagnosticsPattern = new RegExp("^" + prefix + "/diagnostics/" + "([^/]+)$");
-    get(diagnosticsPattern, async (params, [rawId]) => {
+    get(diagnosticsPattern, async (params, [rawId], request) => {
       const quality = parseQuality(params.get("quality") ?? undefined);
       const atmos = params.get("atmos") ?? "auto";
       const { stream } = await resolveStream(rawId, quality, atmos);
@@ -272,7 +272,25 @@ export function createApp(env: Env): App {
           declaredQuality: stream.quality ?? null,
         });
       try {
-        const inspection = await inspectFlacStream(stream.url);
+        // Reuse the same tested range relay as playback; probe only the first 42 bytes.
+        const probe = await relayAudio(stream.url, "bytes=0-41", "GET", "audio/flac", relayOptions, backgroundFor.get(request));
+        const reader = probe.body?.getReader();
+        const prefix = new Uint8Array(42);
+        let length = 0;
+        if (reader) {
+          try {
+            while (length < prefix.length) {
+              const part = await reader.read();
+              if (part.done) break;
+              const take = Math.min(part.value.length, prefix.length - length);
+              prefix.set(part.value.subarray(0, take), length);
+              length += take;
+            }
+          } finally {
+            await reader.cancel().catch(() => undefined);
+          }
+        }
+        const flac = parseFlacStreamInfo(prefix.subarray(0, length));
         return respond(200, {
           declared: {
             format: stream.format ?? stream.container ?? null,
@@ -281,12 +299,8 @@ export function createApp(env: Env): App {
             sampleRate: stream.sampleRate ?? null,
             bitDepth: stream.bitDepth ?? null,
           },
-          upstream: {
-            status: inspection.upstreamStatus,
-            contentType: inspection.upstreamContentType,
-            rangeSupported: inspection.rangeSupported,
-          },
-          ...inspection.flac,
+          upstream: { rangeSupported: probe.status === 206, rangeStatus: probe.status },
+          ...flac,
           provenance: "A valid FLAC bitstream confirms FLAC delivery, not that the original master was never transcoded.",
         }, { "Cache-Control": "no-store" });
       } catch (error) {
