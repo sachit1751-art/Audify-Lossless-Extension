@@ -31,7 +31,7 @@ test("health lists every provider slot and its configuration state", async () =>
   assert.equal(body.configured, true);
   assert.equal(body.providers.length, 7);
   assert.equal(body.providers.find(provider => provider.id === "deezer").configured, true);
-  assert.equal(body.providers.find(provider => provider.id === "qobuzdl").configured, false);
+  assert.equal(body.providers.find(provider => provider.id === "qobuzdl").configured, true);
 });
 
 test("active health checks report upstream failures without hiding configured state", async t => {
@@ -43,8 +43,8 @@ test("active health checks report upstream failures without hiding configured st
   assert.equal(response.status, 200);
   assert.equal(body.checked, true);
   assert.equal(body.healthy, 0);
-  assert.equal(body.unhealthy, 2);
-  assert.deepEqual(new Set(body.checks.map(item => item.id)), new Set(["monochrome", "custom"]));
+  assert.equal(body.unhealthy, 7);
+  assert.equal(body.checks.length, 7);
   assert.ok(body.checks.every(item => item.status === "unhealthy"));
 });
 
@@ -101,8 +101,10 @@ test("supports provider-specific manifests and multi-provider search", async t =
   const response = await handleRequest(request("/search?q=Song"), multiEnv);
   const body = await response.json();
   assert.equal(response.status, 200);
-  assert.equal(body.tracks.length, 3);
-  assert.deepEqual(new Set(body.tracks.map(track => track.source)), new Set(["qobuzdl", "deezer", "monochrome"]));
+  assert.equal(body.tracks.length, 6);
+  assert.deepEqual(new Set(body.tracks.map(track => track.source)), new Set([
+    "qobuzdl", "lastbabe", "monochrome", "deezer", "eljohnzc", "instable",
+  ]));
 });
 
 test("returns a clear error when every configured adapter fails", async t => {

@@ -2,6 +2,14 @@ const QUALITY_VALUES = new Set(["LOSSLESS", "HIGH", "LOW"]);
 const AUDIO_FORMATS = new Set(["FLAC", "ALAC", "WAV", "AIFF", "MP3", "AAC", "OPUS", "OGG", "M4A"]);
 const MAX_JSON_BYTES = 1_000_000;
 const DEFAULT_TIMEOUT_MS = 10_000;
+const DEFAULT_PROVIDER_URLS = {
+  qobuzdl: "https://qobuz-dll.foreyou.workers.dev",
+  lastbabe: "https://lastbabe.velixir.run",
+  monochrome: "https://tracks.monochrome.st",
+  deezer: "https://dzr.tabs-vs-spaces.wtf",
+  eljohnzc: "https://eljohnzc-addon.de.deplexo.com/4433c7caff7fd070309e",
+  instable: "https://instable.arcod.xyz",
+};
 
 const corsHeaders = {
   "access-control-allow-origin": "*",
@@ -38,7 +46,7 @@ const PROVIDERS = [
 ];
 
 function configuredProvider(env, definition) {
-  const raw = String(env[definition.variable] || (definition.id === "monochrome" ? "https://tracks.monochrome.st" : "")).trim();
+  const raw = String(env[definition.variable] || DEFAULT_PROVIDER_URLS[definition.id] || "").trim();
   if (!raw) return null;
   try {
     const url = new URL(raw);

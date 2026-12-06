@@ -18,7 +18,7 @@ Vercel is the simplest option for a phone. Sign in, tap **Deploy**, and wait for
 
 ## Add provider access
 
-The initial Cloudflare setup only needs the built-in Monochrome provider; its default endpoint is `https://tracks.monochrome.st`. You do not need to enter URLs or API keys for the other providers to deploy. After deployment, you can optionally add their variables in your hosting dashboard when you have authorised, compatible adapter endpoints. Keep API keys in the host's secret/environment settings; never put them in the repository or Audify app.
+The deployment includes default upstream URLs for Qobuz-DL, LastBabe, Monochrome, Deezer, Eljohnzc, and Instable. These are configurable in `wrangler.toml` and `.env.example`; override them only with endpoints you are authorised to use. The extension still expects the documented adapter API (`/search`, `/stream/:id`, and `/health`) for the generic providers, so a configured URL is not proof that the upstream is compatible or reachable. Keep API keys in the host's secret/environment settings; never put them in the repository or Audify app.
 
 | Provider | Base URL variable | Optional API key variable |
 | --- | --- | --- |
