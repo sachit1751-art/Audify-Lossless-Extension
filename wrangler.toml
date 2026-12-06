@@ -1,0 +1,6 @@
+name = "audify-lossless-extension"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+UPSTREAM_TIMEOUT_MS = "10000"
