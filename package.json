@@ -1,16 +1,29 @@
-﻿{
+{
   "name": "audify-lossless-extension",
-  "version": "0.2.0",
-  "private": false,
+  "version": "1.0.0",
+  "private": true,
+  "description": "Self-hosted lossless audio addon for Audify with multi-provider streaming support.",
   "type": "module",
-  "description": "One-click deployable multi-provider lossless audio addon for Audify.",
-  "engines": { "node": ">=22.12" },
-  "scripts": {
-    "check": "node --check src/app.js && node --check src/worker.js && node --check src/server.js && node --check api/index.js && node --test",
-    "dev": "node src/server.js",
-    "dev:cf": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "deploy:cf": "wrangler deploy"
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sachit1751-art/Audify-Lossless-Extension.git"
   },
-  "devDependencies": { "wrangler": "^4.0.0" }
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "dev": "tsx watch src/server.ts",
+    "test": "tsx --test test/**/*.test.ts",
+    "dev:cf": "wrangler dev",
+    "deploy:cf": "wrangler deploy",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.161.0"
+  }
 }

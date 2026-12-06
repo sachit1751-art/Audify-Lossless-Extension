@@ -1,0 +1,14 @@
+Audify Lossless is a derivative work of:
+
+  Echo Music Lossless Extension
+  https://github.com/EchoMusicApp/lossless-extension
+
+The upstream project credits Silly Kat and is distributed under the GNU
+General Public License, version 3. This repository preserves that license.
+
+Audify-specific changes made on 2026-12-06 include application identity and
+branding, deployment configuration and instructions, six-provider aggregate
+routing, mandatory deployment secret handling, and removal of automated
+LastBabe challenge/mint handling and Instable browser-header impersonation.
+
+See LICENSE for the full license terms.

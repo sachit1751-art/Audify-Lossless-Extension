@@ -1,0 +1,15 @@
+AUDIFY LOSSLESS — QUICK DEPLOY
+
+1. Open the Cloudflare deploy link in README.md.
+2. Connect GitHub and deploy the audify-lossless-extension repository.
+3. In Workers & Pages > audify-lossless-extension > Settings > Variables and Secrets,
+   add QOBUZ_ID_SECRET as a Secret. Use at least 32 random bytes.
+4. Save and redeploy.
+5. Copy the Worker URL.
+6. In Audify, open Settings > Sources > Add an Addon.
+7. Name it Audify Lossless, paste the Worker URL, save, and enable it.
+
+Provider URLs and QOBUZ_PROVIDER=multi are already configured by default.
+Do not put QOBUZ_ID_SECRET in source control or share it in chat.
+
+For full instructions, provider details, tests, and troubleshooting, see README.md.

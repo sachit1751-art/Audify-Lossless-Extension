@@ -1,93 +1,76 @@
-﻿# Audify Lossless Extension
+# Audify Lossless
 
-**One server. Six provider slots. One URL to add to Audify.**
+Self-hosted lossless audio addon for Audify. One deployment gives Audify a single source that searches six upstream providers and returns playable stream links.
 
-This is the self-hosted addon service for Audify. Deploy it once, add the provider services you are authorised to use, then connect its URL in Audify. You do not need to build or install another APK.
+## Deploy to Cloudflare
 
-## Deploy in one tap
+1. Open the [Cloudflare deploy page](https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2Fsachit1751-art%2FAudify-Lossless-Extension).
+2. Sign in to Cloudflare and GitHub, select the repository, and keep the project name `audify-lossless-extension`.
+3. Deploy the Worker. Provider URLs and `QOBUZ_PROVIDER=multi` already have defaults; do not invent or enter extra provider URLs.
+4. In Cloudflare, open **Workers & Pages → audify-lossless-extension → Settings → Variables and Secrets**.
+5. Add `QOBUZ_ID_SECRET` as a **Secret**. Generate a unique value with a password manager or a secure random generator (at least 32 random bytes). Do not publish it or commit it to GitHub.
+6. Save and redeploy. Copy the Worker URL ending in `.workers.dev`.
 
-Choose one host:
+`QOBUZ_ID_SECRET` is required because it signs track IDs. The service will not start without it; there is no shared default secret.
 
-[![Deploy to Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fsachit1751-art%2FAudify-Lossless-Extension&project-name=audify-lossless-extension&repository-name=audify-lossless-extension)
+## Or deploy to Vercel
 
-[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2Fsachit1751-art%2FAudify-Lossless-Extension)
+Use [Deploy to Vercel](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fsachit1751-art%2FAudify-Lossless-Extension&project-name=audify-lossless-extension&repository-name=audify-lossless-extension&env=QOBUZ_ID_SECRET). Add `QOBUZ_ID_SECRET` when prompted, then deploy. Copy the production URL.
 
-Vercel is the simplest option for a phone. Sign in, tap **Deploy**, and wait for the deployment URL. Cloudflare may ask you to connect GitHub and authorise the repository.
+## Connect it to Audify
 
-**You do not need to clone this repo or run terminal commands.**
+1. Copy only the base deployment URL. Do not add `/search`, `/stream`, or `/manifest.json`.
+2. In Audify, open **Settings → Sources → Add an Addon**.
+3. Name it `Audify Lossless`, paste the URL, save, and enable it.
 
-## Add provider access
+## Included providers
 
-The deployment includes default upstream URLs for Qobuz-DL, LastBabe, Monochrome, Deezer, Eljohnzc, and Instable. These are configurable in `wrangler.toml` and `.env.example`; override them only with endpoints you are authorised to use. The extension still expects the documented adapter API (`/search`, `/stream/:id`, and `/health`) for the generic providers, so a configured URL is not proof that the upstream is compatible or reachable. Keep API keys in the host's secret/environment settings; never put them in the repository or Audify app.
+The default `multi` mode races these six providers and returns the first successful search result:
 
-| Provider | Base URL variable | Optional API key variable |
-| --- | --- | --- |
-| Qobuz-DL | `QOBUZ_UPSTREAM_BASE_URL` | `QOBUZDL_API_KEY` |
-| LastBabe | `LASTBABE_BASE_URL` | `LASTBABE_API_KEY` |
-| Monochrome | `MONOCHROME_BASE_URL` (defaults to `https://tracks.monochrome.st`) | — |
-| Deezer | `DEEZER_BASE_URL` | `DEEZER_API_KEY` |
-| Eljohnzc | `ELJOHNZC_BASE_URL` | `ELJOHNZC_API_KEY` |
-| Instable | `INSTABLE_BASE_URL` | `INSTABLE_API_KEY` |
-| Custom | `PROVIDER_BASE_URL` | `CUSTOM_API_KEY` |
+| Provider | Default upstream |
+| --- | --- |
+| Qobuz-DL | `https://qobuz-dll.foreyou.workers.dev` |
+| LastBabe | `https://lastbabe.velixir.run` |
+| Monochrome | `https://tracks.monochrome.st` |
+| Deezer | `https://dzr.tabs-vs-spaces.wtf` |
+| Eljohnzc | `https://eljohnzc-addon.de.deplexo.com/4433c7caff7fd070309e` |
+| Instable | `https://instable.arcod.xyz` |
 
-A base URL must be an HTTPS endpoint for an adapter you control or are authorised to use. Monochrome is preconfigured and does not require a custom adapter URL. Other provider slots require an endpoint implementing the search and stream API described below. After changing environment variables, redeploy/restart the service so the changes take effect.
+These are upstream defaults copied from the Echo Music Lossless Extension configuration. A configured URL does not guarantee that the upstream is online or compatible. Failed providers are isolated so one unavailable service does not block other successful sources. LastBabe is called only through its ordinary `/search` and `/stream/:id` API; this fork does not automate its challenge/mint flow. Instable requests use the documented JSON interface without browser-header impersonation.
 
-## Connect to Audify
+You can override endpoints in Cloudflare **Variables and Secrets** or in `wrangler.toml`. Keep `QOBUZ_ID_SECRET` secret; provider URLs are ordinary configuration.
 
-1. Copy the deployed site's base URL. Do not add `/search` or `/stream`.
-2. Open **Audify → Settings → Sources → Add an Addon**.
-3. Enter a name such as `Audify Lossless` and paste the URL.
-4. Save and enable the addon.
+## Test the deployment
 
-That's it. The root URL searches all configured providers together. Provider routes are available at `/a` through `/f` if you want to test one provider separately.
+Replace `YOUR_WORKER_URL` with your Worker URL:
 
-## Check whether it works
+- `YOUR_WORKER_URL/health` — service health.
+- `YOUR_WORKER_URL/manifest.json` — Audify addon manifest.
+- `YOUR_WORKER_URL/search?q=test&quality=LOSSLESS` — search test.
 
-Open these links using your deployed domain:
+Provider-specific routes are `/a` (Qobuz-DL), `/b` (LastBabe), `/c` (Monochrome), `/d` (Deezer), `/e` (Eljohnzc), and `/f` (Instable). Each has its own `/manifest.json`, `/search`, and `/stream/:id` routes.
 
-- `/health` — shows which provider slots have URLs configured.
-- `/health?check=1` — actively calls each configured adapter's `GET /health` endpoint and reports healthy/unhealthy status and latency.
-- `/manifest.json` — checks the Audify addon manifest.
-- `/search?q=test&quality=LOSSLESS` — tests provider search.
+## Local development
 
-`configured: true` only means a URL is present. Use `/health?check=1` to verify upstream reachability, then run a real search and stream in Audify. Search responses also include per-provider success/failure details so a failing provider does not hide successful results from the others.
-
-## Adapter API
-
-Every upstream adapter must support:
-
-`GET /search?q=TRACK&quality=LOSSLESS`
-
-Return `{ "tracks": [{ "id": "...", "title": "...", "artist": "..." }] }`. Optional track fields: `album`, `duration`, `artworkURL`, `format`, `audioQuality`. Supported formats are FLAC, ALAC, WAV, AIFF, MP3, AAC, OPUS, OGG, and M4A. Supported quality labels are LOSSLESS, HIGH, and LOW.
-
-`GET /stream/TRACK_ID?quality=LOSSLESS`
-
-Return `{ "url": "https://...", "encrypted": false }`. Optional metadata: `format`, `quality`, `codec`, `container`, `sampleRate`, `bitDepth`, `bitrate`, `mimeType`. Stream format and quality values are validated; encrypted, non-HTTPS, and local/private URLs are rejected.
-
-`GET /health` should return a successful HTTP status when the adapter is ready. The extension uses this endpoint for active health checks. Provider-specific bearer tokens are sent only from the server using the matching `*_API_KEY` environment variable.
-
-The service rejects non-HTTPS audio URLs, private/local hosts, and encrypted streams. It does not store audio or proxy audio bytes.
-
-## Local development (optional)
-
-Only for developers. Requires Node.js 22.12+.
+Requires Node.js 22.12 or newer.
 
 ```bash
 npm install
 npm run dev
-npm run check
+npm test
+npm run build
 ```
 
-For Cloudflare local testing, use `npm run dev:cf`. Put local secrets in `.dev.vars`; do not commit that file.
+For Cloudflare local development, put `QOBUZ_ID_SECRET` in `.dev.vars` and run `npm run dev:cf`. Never commit `.dev.vars`.
 
-## Important
+## Notes
 
-Monochrome has a native adapter. It uses Monochrome's track search endpoint (`GET /search/tracks?q=...&limit=...`) and direct FLAC playback endpoint (`GET /track/:id`). The default upstream is `https://tracks.monochrome.st`; set `MONOCHROME_BASE_URL` only if Monochrome supplies a different authorised compatible endpoint. Search results are labelled FLAC/LOSSLESS according to Monochrome's own client implementation. The extension returns the direct stream URL and does not proxy or store audio bytes. The documented track API flow does not use Monochrome account sign-in, so this integration does not collect passwords or session cookies.
+- Audio is not stored on disk. Monochrome audio is relayed in memory using parallel byte-range requests to improve playback stability and seeking.
+- Downloads are disabled in the addon manifest.
+- Only HTTPS stream URLs are accepted; encrypted streams are rejected.
+- Upstream providers are third-party services and may change or become unavailable. Use services and content you are authorised to access.
+- This project is an independent community fork and is not affiliated with Echo Music or the named music services.
 
-Qobuz-DL, LastBabe, Deezer, Eljohnzc, Instable, and Custom remain independent adapter slots. Each requires a compatible endpoint you control or are authorised to use. Do not point a slot at an undocumented or access-control-circumvention endpoint. Some upstreams may require approval, a paid account, or their own authorised adapter. This project does not bypass DRM, decrypt protected streams, or provide access to content you are not authorised to use.
+## Credits and license
 
-This is an independent community project and is not affiliated with Qobuz, Deezer, or the other named services.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
+This Audify adaptation is based on [EchoMusicApp/lossless-extension](https://github.com/EchoMusicApp/lossless-extension), originally credited to Silly Kat. The upstream project is licensed under **GNU GPL-3.0**; this derivative remains under GPL-3.0. See [LICENSE](LICENSE).

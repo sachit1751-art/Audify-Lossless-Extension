@@ -1,12 +1,18 @@
+# Cloudflare Workers deployment.
+#   npm run deploy:cf            -> deploy
+#   npm run dev:cf               -> local dev on http://localhost:8787
+#   wrangler secret put QOBUZ_ID_SECRET   (required, one-time)
 name = "audify-lossless-extension"
-main = "src/worker.js"
-compatibility_date = "2026-12-01"
+main = "src/worker.ts"
+compatibility_date = "2025-09-01"
+# node:crypto (HMAC for signed track IDs) and Buffer need Node compat.
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[observability]
+enabled = true
 
 [vars]
-UPSTREAM_TIMEOUT_MS = "10000"
-QOBUZ_UPSTREAM_BASE_URL = "https://qobuz-dll.foreyou.workers.dev"
-LASTBABE_BASE_URL = "https://lastbabe.velixir.run"
-MONOCHROME_BASE_URL = "https://tracks.monochrome.st"
-DEEZER_BASE_URL = "https://dzr.tabs-vs-spaces.wtf"
-ELJOHNZC_BASE_URL = "https://eljohnzc-addon.de.deplexo.com/4433c7caff7fd070309e"
-INSTABLE_BASE_URL = "https://instable.arcod.xyz"
+QOBUZ_PROVIDER = "multi"
+CACHE_TTL_SECONDS = "300"
+REQUEST_TIMEOUT_MS = "6000"
