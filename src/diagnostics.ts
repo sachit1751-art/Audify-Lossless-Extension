@@ -51,10 +51,10 @@ export async function inspectFlacStream(url: string): Promise<{
   const parsed = new URL(url);
   if (parsed.protocol !== "https:") throw new Error("Only HTTPS stream URLs can be inspected");
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 12_000);
+  const timer = setTimeout(() => controller.abort(), 20_000);
   try {
     const response = await fetch(url, {
-      headers: { Range: "bytes=0-41", Accept: "audio/flac, application/octet-stream;q=0.9, */*;q=0.1" },
+      headers: { Range: "bytes=0-65535", Accept: "audio/flac, application/octet-stream;q=0.9, */*;q=0.1" },
       signal: controller.signal,
     });
     if (!response.body) {
