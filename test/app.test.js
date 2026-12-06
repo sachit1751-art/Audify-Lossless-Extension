@@ -20,6 +20,18 @@ test("reports missing provider configuration", async () => {
   assert.equal(response.status, 503);
 });
 
+test("health lists every provider slot and its configuration state", async () => {
+  const response = await handleRequest(request("/health"), {
+    DEEZER_BASE_URL: "https://deezer-adapter.example/api",
+  });
+  const body = await response.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.configured, true);
+  assert.equal(body.providers.length, 7);
+  assert.equal(body.providers.find(provider => provider.id === "deezer").configured, true);
+  assert.equal(body.providers.find(provider => provider.id === "qobuzdl").configured, false);
+});
+
 test("supports provider-specific manifests and multi-provider search", async t => {
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });
@@ -37,6 +49,16 @@ test("supports provider-specific manifests and multi-provider search", async t =
   assert.equal(response.status, 200);
   assert.equal(body.tracks.length, 2);
   assert.deepEqual(new Set(body.tracks.map(track => track.source)), new Set(["qobuzdl", "deezer"]));
+});
+
+test("returns a clear error when every configured adapter fails", async t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async () => new Response("unavailable", { status: 503 });
+  const response = await handleRequest(request("/search?q=Song"), env);
+  const body = await response.json();
+  assert.equal(response.status, 502);
+  assert.match(body.error, /All configured providers failed/);
 });
 
 test("normalises provider search results into Audify track fields", async t => {

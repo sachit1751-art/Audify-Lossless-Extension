@@ -169,7 +169,17 @@ export async function handleRequest(request, env = {}) {
 
   if (url.pathname === "/health") {
     const providers = providerList(env);
-    return json({ ok: true, service: "audify-lossless-extension", configured: providers.length > 0, providers: providers.map(p => p.id) });
+    return json({
+      ok: true,
+      service: "audify-lossless-extension",
+      configured: providers.length > 0,
+      providers: PROVIDERS.map(definition => ({
+        id: definition.id,
+        name: definition.label,
+        route: definition.prefix,
+        configured: providers.some(provider => provider.id === definition.id),
+      })),
+    });
   }
 
   const manifestRoute = routeProvider(url.pathname, []);
@@ -209,6 +219,9 @@ export async function handleRequest(request, env = {}) {
       const targets = routed.provider ? [routed.provider] : providers;
       const results = await Promise.allSettled(targets.map(provider => searchProvider(provider, query, quality, env)));
       const tracks = results.flatMap(result => result.status === "fulfilled" ? result.value : []).slice(0, 60);
+      if (results.every(result => result.status === "rejected")) {
+        return error("All configured providers failed. Check their URLs, credentials, and adapter API.", 502);
+      }
       return json({ tracks });
     }
 
