@@ -2,26 +2,40 @@
 
 Self-hosted lossless audio addon for Audify. One deployment gives Audify a single source that searches six upstream providers and returns playable stream links.
 
-## Deploy to Cloudflare
+## One-click deployment
 
-1. Open the [Cloudflare deploy page](https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2Fsachit1751-art%2FAudify-Lossless-Extension).
-2. Sign in to Cloudflare and GitHub, select the repository, and keep the project name `audify-lossless-extension`.
-3. Deploy the Worker. Provider URLs and `QOBUZ_PROVIDER=multi` already have defaults; do not invent or enter extra provider URLs.
-4. In Cloudflare, open **Workers & Pages → audify-lossless-extension → Settings → Variables and Secrets**.
-5. Add `QOBUZ_ID_SECRET` as a **Secret**. Generate a unique value with a password manager or a secure random generator (at least 32 random bytes). Do not publish it or commit it to GitHub.
-6. Save and redeploy. Copy the Worker URL ending in `.workers.dev`.
+Choose one hosting provider. Both buttons create a deployment from this repository; you still need to set the required private secret before the service can answer requests.
+
+<p>
+  <a href="https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2Fsachit1751-art%2FAudify-Lossless-Extension"><img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare Workers"></a>
+  &nbsp;
+  <a href="https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fsachit1751-art%2FAudify-Lossless-Extension&project-name=audify-lossless-extension&repository-name=audify-lossless-extension&env=QOBUZ_ID_SECRET"><img src="https://vercel.com/button" alt="Deploy to Vercel"></a>
+</p>
+
+### Cloudflare Workers
+
+1. Select **Deploy to Cloudflare** above and authorize Cloudflare and GitHub.
+2. Keep the project name `audify-lossless-extension` and deploy. The provider URLs and `QOBUZ_PROVIDER=multi` already have defaults.
+3. Open **Workers & Pages → audify-lossless-extension → Settings → Variables and Secrets**.
+4. Add `QOBUZ_ID_SECRET` as a **Secret**. Generate a unique value with a password manager or secure random generator (at least 32 random bytes). Never publish it or commit it to GitHub.
+5. Save and redeploy. Copy the Worker URL ending in `.workers.dev`.
 
 `QOBUZ_ID_SECRET` is required because it signs track IDs. The service will not start without it; there is no shared default secret.
 
-## Or deploy to Vercel
+### Vercel
 
-Use [Deploy to Vercel](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fsachit1751-art%2FAudify-Lossless-Extension&project-name=audify-lossless-extension&repository-name=audify-lossless-extension&env=QOBUZ_ID_SECRET). Add `QOBUZ_ID_SECRET` when prompted, then deploy. Copy the production URL.
+1. Select **Deploy to Vercel** above and authorize GitHub and Vercel.
+2. Add `QOBUZ_ID_SECRET` when prompted. Use a unique value of at least 32 random bytes; keep it private.
+3. Deploy and copy the production URL after the deployment completes.
+
+Do not deploy both copies unless you specifically want two separate instances. Each instance needs its own secret.
 
 ## Connect it to Audify
 
 1. Copy only the base deployment URL. Do not add `/search`, `/stream`, or `/manifest.json`.
 2. In Audify, open **Settings → Sources → Add an Addon**.
 3. Name it `Audify Lossless`, paste the URL, save, and enable it.
+4. If Audify displays the addon's quality choices, select **Lossless**. Keep the app's Wi-Fi or cellular quality ceiling at **Lossless** when you want the addon to be eligible for lossless playback.
 
 ## Included providers
 
